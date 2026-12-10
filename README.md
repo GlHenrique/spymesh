@@ -21,6 +21,23 @@ SpyMesh menu: **Sobre o SpyMesh** / **Verificar atualizações…**).
 
 The window follows the system light/dark mode (`SPYMESH_THEME=light` or `dark` forces one).
 
+## Privacy
+
+SpyMesh does not collect any data. There are no accounts, analytics, telemetry or crash reports.
+
+- **Your files never leave your computer.** Models, thumbnails and previews are read and rendered
+  locally; nothing is uploaded anywhere.
+- **The only network request is the update check.** When the app starts (or when you click
+  **Verificar atualizações**), it asks GitHub's public API for the latest release of this
+  repository. That request carries no information about you or your files: only the app
+  version in the `User-Agent` header (`SpyMesh/0.1.0`). Like any web request, GitHub can see
+  your IP address. If you're offline, the check simply fails silently and the app works the same.
+- **The thumbnail and Quick Look extensions make no network requests at all**, and on macOS they
+  run in Apple's sandbox with read-only access to the file being previewed.
+
+The code is open source, so you can verify all of this: the update check is in
+[`src/update.rs`](src/update.rs).
+
 ## Thumbnails in the file manager
 
 SpyMesh also shows 3D thumbnails right in your file manager, without opening the app:
