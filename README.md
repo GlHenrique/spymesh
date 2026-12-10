@@ -78,10 +78,14 @@ cargo packager --release
 
 On Linux, install these first: `libgtk-3-dev libxkbcommon-dev libgl1-mesa-dev libwayland-dev`.
 
-## Releasing
+## Contributing and releases
 
-Create a `vX.Y.Z` tag and push it (`git push --tags`). GitHub Actions builds for
-macOS (Apple Silicon and Intel), Windows and Linux and attaches the files to the release.
+Every push to `main` and every pull request is tested and packaged on macOS, Windows and Linux
+by GitHub Actions; the installers are attached to the run as artifacts.
+
+Releases are made by the maintainer only: bump `version` in `Cargo.toml`, then push a matching
+tag (`git tag v0.2.0 && git push origin v0.2.0`). The same workflow builds everything and
+publishes a GitHub Release with the installers. Only the maintainer can create `v*` tags.
 
 ## Brand
 
