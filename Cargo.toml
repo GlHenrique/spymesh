@@ -60,6 +60,9 @@ codegen-units = 1
 [package.metadata.packager]
 product-name = "SpyMesh"
 identifier = "io.github.spymesh"
+# Sem isto o instalador do Windows mostra "github" (2ª parte do identifier) como editor.
+publisher = "SpyMesh"
+copyright = "Copyright (c) 2026 SpyMesh contributors"
 # Gerados de assets/SpyMesh_brand_assets/spymesh-icon.svg: .icns (macOS), .ico (Windows), PNGs (Linux).
 icons = ["assets/icon.icns", "assets/icon.ico", "assets/icon-512.png", "assets/icon-256.png", "assets/icon-128.png", "assets/icon-32.png"]
 category = "GraphicsAndDesign"
