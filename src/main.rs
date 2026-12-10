@@ -3,8 +3,11 @@
 mod app;
 mod logo;
 #[cfg(target_os = "macos")]
+mod macos_menu;
+#[cfg(target_os = "macos")]
 mod macos_open;
 mod open_requests;
+mod update;
 mod viewer;
 #[cfg(windows)]
 mod windows_register;

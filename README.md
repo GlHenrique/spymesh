@@ -15,6 +15,10 @@ Written in pure Rust (egui + OpenGL). Runs on macOS, Windows and Linux.
 - **Pan**: drag with the right mouse button (or Shift + drag).
 - **Reset view**: double-click.
 
+SpyMesh checks GitHub for a newer release when it starts and shows a notice if there is one
+(the download opens in your browser). You can also check from **About** (on macOS, in the
+SpyMesh menu: **Sobre o SpyMesh** / **Verificar atualizações…**).
+
 The window follows the system light/dark mode (`SPYMESH_THEME=light` or `dark` forces one).
 
 ## Thumbnails in the file manager
