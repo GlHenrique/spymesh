@@ -30,7 +30,7 @@ SpyMesh does not collect any data. There are no accounts, analytics, telemetry o
 - **The only network request is the update check.** When the app starts (or when you click
   **Verificar atualizações**), it asks GitHub's public API for the latest release of this
   repository. That request carries no information about you or your files: only the app
-  version in the `User-Agent` header (`SpyMesh/0.1.0`). Like any web request, GitHub can see
+  version in the `User-Agent` header (`SpyMesh/<version>`). Like any web request, GitHub can see
   your IP address. If you're offline, the check simply fails silently and the app works the same.
 - **The thumbnail and Quick Look extensions make no network requests at all**, and on macOS they
   run in Apple's sandbox with read-only access to the file being previewed.
