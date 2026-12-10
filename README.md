@@ -1,93 +1,94 @@
-<p align="center"><img src="assets/SpyMesh_brand_assets/spymesh-banner-800x500.png" alt="SpyMesh — visualizador 3D leve" width="560"></p>
+<p align="center"><img src="assets/SpyMesh_brand_assets/spymesh-banner-800x500.png" alt="SpyMesh — a lightweight 3D model viewer" width="560"></p>
 
 # SpyMesh
 
-Visualizador 3D simples para **STL, 3MF e OBJ**, no estilo do Quick Look do macOS:
-abre o arquivo e mostra o modelo para você girar, dar zoom e mover. Só isso.
+A simple 3D viewer for **STL, 3MF and OBJ** files, in the spirit of macOS Quick Look:
+open a file and rotate, zoom and pan the model. That's it.
 
-Feito em Rust puro (egui + OpenGL), roda em macOS, Windows e Linux.
+Written in pure Rust (egui + OpenGL). Runs on macOS, Windows and Linux.
 
-## Como usar
+## Usage
 
-- **Abrir**: arraste o arquivo para a janela, use `⌘O` / `Ctrl+O`, ou "Abrir com…" no Finder.
-- **Girar**: arrastar com o botão esquerdo.
-- **Zoom**: roda do mouse ou pinça no trackpad.
-- **Mover**: arrastar com o botão direito (ou Shift + arrastar).
-- **Reenquadrar**: duplo clique.
+- **Open**: drag a file onto the window, press `Cmd+O` / `Ctrl+O`, or use "Open With…" in Finder.
+- **Rotate**: drag with the left mouse button.
+- **Zoom**: mouse wheel or trackpad pinch.
+- **Pan**: drag with the right mouse button (or Shift + drag).
+- **Reset view**: double-click.
 
-A janela segue o modo claro/escuro do sistema (`SPYMESH_THEME=light` ou `dark` força um deles).
+The window follows the system light/dark mode (`SPYMESH_THEME=light` or `dark` forces one).
 
-## Miniaturas no explorador de arquivos
+## Thumbnails in the file manager
 
-O SpyMesh também mostra a miniatura 3D direto no gerenciador de arquivos, sem abrir o app:
+SpyMesh also shows 3D thumbnails right in your file manager, without opening the app:
 
-| Sistema | Formatos | Como é instalado |
+| System | Formats | How it's installed |
 |---|---|---|
-| macOS (Finder) | 3MF, OBJ¹ | Extensão dentro do app; vale depois de abrir o SpyMesh uma vez |
-| Windows (Explorer) | STL, OBJ, 3MF | O SpyMesh.exe registra para o seu usuário ao ser aberto (sem admin) |
-| Linux (Nautilus, Nemo, Thunar…) | STL, OBJ, 3MF | O pacote `.deb` instala o thumbnailer |
+| macOS (Finder) | 3MF, OBJ¹ | Extension bundled in the app; active after opening SpyMesh once |
+| Windows (Explorer) | STL, OBJ, 3MF | SpyMesh.exe registers it for your user on launch (no admin needed) |
+| Linux (Nautilus, Nemo, Thunar…) | STL, OBJ, 3MF | The `.deb` package installs the thumbnailer |
 
-¹ No macOS, STL e OBJ já têm miniatura do próprio sistema, que tem prioridade.
+¹ On macOS, STL and OBJ already have thumbnails from the system, which take precedence.
 
-No macOS, os **.3mf** também ganham pré-visualização 3D interativa no **Quick Look** (barra de
-espaço) e na **visualização em galeria** do Finder, com os mesmos controles do app (a roda de
-qualquer mouse dá zoom, sem precisar de Option/Alt).
+On macOS, **.3mf** files also get an interactive 3D preview in **Quick Look** (space bar) and in
+Finder's **Gallery view**: drag to rotate, scroll or pinch to zoom (no Option/Alt needed),
+Shift + drag to pan, and the ⟲ button to reset the view.
 
-Se as miniaturas antigas continuarem aparecendo, limpe o cache:
+If old thumbnails keep showing up, clear the cache:
 - macOS: `qlmanage -r cache && killall Finder`
-- Windows: Limpeza de Disco → "Miniaturas"
+- Windows: Disk Cleanup → "Thumbnails"
 - Linux: `rm -rf ~/.cache/thumbnails`
 
-Para remover o registro no Windows: `spymesh.exe --unregister-thumbnails`.
+To remove the registration on Windows: `spymesh.exe --unregister-thumbnails`.
 
-Para gerar uma miniatura pela linha de comando:
-
-```bash
-spymesh --thumbnail modelo.3mf miniatura.png 512
-```
-
-## Baixar
-
-Os instaladores ficam na página de [Releases](../../releases).
-
-> No macOS o app ainda não é assinado: na primeira vez, clique com o botão direito
-> no SpyMesh → **Abrir** → **Abrir**.
-
-## Compilar
-
-Requer [Rust](https://rustup.rs).
+To render a thumbnail from the command line:
 
 ```bash
-cargo run --release -- caminho/do/modelo.stl
+spymesh --thumbnail model.3mf thumbnail.png 512
 ```
 
-Para gerar o `.app`/`.dmg` no macOS (já com a extensão de miniaturas):
+## Download
+
+Installers are available on the [Releases](../../releases) page.
+
+> The macOS app is not signed yet. The first time you open it, macOS will block it:
+> go to **System Settings → Privacy & Security** and click **Open Anyway**
+> (on older macOS versions, right-click SpyMesh → **Open** → **Open**).
+
+## Building
+
+Requires [Rust](https://rustup.rs).
+
+```bash
+cargo run --release -- path/to/model.stl
+```
+
+To build the `.app`/`.dmg` on macOS (including the Finder extensions):
 
 ```bash
 cargo install cargo-packager --locked
 scripts/package-macos.sh
 ```
 
-No Windows/Linux:
+On Windows/Linux:
 
 ```bash
 cargo build --release
 cargo packager --release
 ```
 
-No Linux, instale antes: `libgtk-3-dev libxkbcommon-dev libgl1-mesa-dev libwayland-dev`.
+On Linux, install these first: `libgtk-3-dev libxkbcommon-dev libgl1-mesa-dev libwayland-dev`.
 
-## Publicar uma versão
+## Releasing
 
-Crie uma tag `vX.Y.Z` e envie (`git push --tags`). O GitHub Actions compila
-para macOS (Apple Silicon e Intel), Windows e Linux e anexa os arquivos ao release.
+Create a `vX.Y.Z` tag and push it (`git push --tags`). GitHub Actions builds for
+macOS (Apple Silicon and Intel), Windows and Linux and attaches the files to the release.
 
-## Licença
+## Brand
+
+The logo lives in [`assets/SpyMesh_brand_assets`](assets/SpyMesh_brand_assets) (SVG and PNG). The per-platform
+icons (`assets/icon.icns`, `assets/icon.ico`, `assets/icon-*.png`) and the Windows installer images
+(`assets/installer/`) are generated from `spymesh-icon.svg`.
+
+## License
 
 MIT
-
-## Marca
-
-A logo fica em [`assets/SpyMesh_brand_assets`](assets/SpyMesh_brand_assets) (SVG e PNG). Os ícones de cada
-sistema (`assets/icon.icns`, `assets/icon.ico`, `assets/icon-*.png`) e as imagens do instalador do Windows
-(`assets/installer/`) são gerados a partir de `spymesh-icon.svg`.
