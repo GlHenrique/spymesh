@@ -75,6 +75,29 @@ binaries = [{ path = "spymesh", main = true }]
 installer-icon = "assets/icon.ico"
 header-image = "assets/installer/nsis-header.bmp"
 sidebar-image = "assets/installer/nsis-sidebar.bmp"
+# "Abrir no SpyMesh" no botão direito de .stl/.obj/.3mf (no Windows 11 fica em
+# "Mostrar mais opções"). O app regrava a mesma chave em HKCU ao abrir.
+preinstall-section = '''
+!macro SpyMeshContextMenu EXT
+  WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh" "" "Abrir no SpyMesh"
+  WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh" "Icon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
+  WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+!macroend
+!macro SpyMeshRemoveContextMenu EXT
+  DeleteRegKey SHCTX "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh"
+!macroend
+Section ContextMenu
+  !insertmacro SpyMeshContextMenu ".stl"
+  !insertmacro SpyMeshContextMenu ".obj"
+  !insertmacro SpyMeshContextMenu ".3mf"
+SectionEnd
+Section un.ContextMenu
+  !insertmacro SpyMeshRemoveContextMenu ".stl"
+  !insertmacro SpyMeshRemoveContextMenu ".obj"
+  !insertmacro SpyMeshRemoveContextMenu ".3mf"
+SectionEnd
+'''
 
 # Linux: thumbnailer (miniaturas no Nautilus/Dolphin/Thunar) e tipos MIME.
 [package.metadata.packager.deb.files]

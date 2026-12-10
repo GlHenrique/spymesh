@@ -1,4 +1,5 @@
-//! Registra o handler de miniaturas do Explorer (STL, OBJ, 3MF) para o usuário atual.
+//! Integração com o Explorer para o usuário atual (STL, OBJ, 3MF): miniaturas e o
+//! item "Abrir no SpyMesh" do menu do botão direito.
 //!
 //! A DLL vem embutida no executável (veja build.rs). Na primeira execução ela é
 //! gravada em %LOCALAPPDATA%\SpyMesh e registrada em HKCU, sem pedir administrador.
@@ -16,12 +17,24 @@ const CLSID: &str = "{71CF5FB2-C1E0-46DF-986A-C1171C6C043F}";
 /// Categoria "thumbnail provider" do shell.
 const THUMBNAIL_SHELLEX: &str = "{e357fccd-a995-4576-b01f-234630154e96}";
 const EXTENSIONS: [&str; 3] = [".stl", ".obj", ".3mf"];
+/// Verbo do menu de contexto. SystemFileAssociations vale qualquer que seja o app
+/// padrão da extensão (Bambu Studio, Orca, 3D Viewer…). O instalador grava a mesma
+/// chave (Cargo.toml, nsis.preinstall-section); a de HKCU tem prioridade.
+const CONTEXT_MENU_KEY: &str = r"Software\Classes\SystemFileAssociations\{ext}\shell\SpyMesh";
+const CONTEXT_MENU_LABEL: &str = "Abrir no SpyMesh";
+
+fn context_menu_key(ext: &str) -> String {
+    CONTEXT_MENU_KEY.replace("{ext}", ext)
+}
 
 #[cfg(has_thumbs_dll)]
 static DLL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/spymesh_thumbs.dll"));
 
 /// Chamado ao abrir o app. Silencioso: se falhar, o app funciona igual.
 pub fn ensure_registered() {
+    if let Err(e) = register_context_menu() {
+        eprintln!("SpyMesh: não foi possível registrar o menu de contexto: {e}");
+    }
     #[cfg(has_thumbs_dll)]
     if let Err(e) = install() {
         eprintln!("SpyMesh: não foi possível registrar as miniaturas: {e}");
@@ -63,9 +76,26 @@ fn install() -> Result<(), String> {
     Ok(())
 }
 
-/// `spymesh --unregister-thumbnails`: remove o registro e a DLL.
+/// "Abrir no SpyMesh" no botão direito, apontando para o executável atual
+/// (regravado a cada abertura, caso o app tenha mudado de pasta).
+fn register_context_menu() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = exe.to_string_lossy();
+    for ext in EXTENSIONS {
+        let key = context_menu_key(ext);
+        set_value(&key, None, CONTEXT_MENU_LABEL)?;
+        set_value(&key, Some("Icon"), &format!("\"{exe}\",0"))?;
+        set_value(&format!(r"{key}\command"), None, &format!("\"{exe}\" \"%1\""))?;
+    }
+    Ok(())
+}
+
+/// `spymesh --unregister-thumbnails`: remove o registro (miniaturas e menu) e a DLL.
 pub fn unregister() -> Result<(), String> {
     unsafe {
+        for ext in EXTENSIONS {
+            let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(context_menu_key(ext)));
+        }
         let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(format!(r"Software\Classes\CLSID\{CLSID}")));
         for ext in EXTENSIONS {
             let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(format!(r"Software\Classes\{ext}\ShellEx\{THUMBNAIL_SHELLEX}")));
@@ -78,7 +108,6 @@ pub fn unregister() -> Result<(), String> {
     Ok(())
 }
 
-#[cfg_attr(not(has_thumbs_dll), allow(dead_code))]
 fn set_value(key: &str, name: Option<&str>, value: &str) -> Result<(), String> {
     let mut hkey = HKEY::default();
     unsafe {

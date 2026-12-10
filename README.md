@@ -38,7 +38,11 @@ If old thumbnails keep showing up, clear the cache:
 - Windows: Disk Cleanup → "Thumbnails"
 - Linux: `rm -rf ~/.cache/thumbnails`
 
-To remove the registration on Windows: `spymesh.exe --unregister-thumbnails`.
+On Windows, right-clicking an STL, OBJ or 3MF file also shows **Abrir no SpyMesh** (Open in
+SpyMesh), whatever app is the default for that file type. On Windows 11 it's under
+**Show more options**.
+
+To remove the registration on Windows (thumbnails and menu item): `spymesh.exe --unregister-thumbnails`.
 
 To render a thumbnail from the command line:
 
