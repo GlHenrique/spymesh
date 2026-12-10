@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+    <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0C1428"/><stop offset="1" stop-color="#17102E"/></linearGradient><linearGradient id="txt" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#22BDF4"/><stop offset="1" stop-color="#773BEE"/></linearGradient></defs>
+    <rect width="800" height="500" rx="30" fill="url(#bg)"/>
+    <g stroke="#2855B9" stroke-width="1.4" opacity=".28"><path d="M0 360 130 270 240 330 360 210 490 280 610 140 800 220M40 80 170 150 300 70 430 160 570 50 720 120 800 70M80 470 210 390 330 450 460 360 600 430 730 340"/></g>
+    <g transform="translate(85 65) scale(.72)"><path d="M256 56 424 151 256 247 88 151Z" fill="#168EFF"/><path d="M88 151 256 247 256 449 88 353Z" fill="#246CEB"/><path d="M424 151 256 247 256 449 424 353Z" fill="#633BEA"/><path d="M88 151 256 247 424 151" fill="none" stroke="#10182D" stroke-width="9"/><circle cx="270" cy="257" r="91" fill="#10182D" stroke="#10182D" stroke-width="27"/><circle cx="270" cy="257" r="72" fill="#10182D" stroke="#F3F5FF" stroke-width="23"/><path d="M329 316 409 396" stroke="#10182D" stroke-width="47" stroke-linecap="round"/><path d="M329 316 409 396" stroke="#F3F5FF" stroke-width="27" stroke-linecap="round"/></g>
+    <text x="385" y="240" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="76" font-weight="750" fill="#F4F5FA">Spy<tspan fill="url(#txt)">Mesh</tspan></text>
+    <text x="392" y="295" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="20" letter-spacing="5" fill="#AEB8D5">VIEW  •  INSPECT  •  EXPLORE</text>
+    <text x="400" y="420" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="22" fill="#D7DDF0">A lightweight 3D model viewer</text>
+    </svg>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Garante que .stl, .obj e .3mf tenham tipo MIME mesmo em distros mais antigas. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="model/stl">
+    <comment>STL 3D model</comment>
+    <alias type="application/sla"/>
+    <glob pattern="*.stl"/>
+  </mime-type>
+  <mime-type type="model/obj">
+    <comment>OBJ 3D model</comment>
+    <glob pattern="*.obj"/>
+  </mime-type>
+  <mime-type type="model/3mf">
+    <comment>3MF 3D model</comment>
+    <glob pattern="*.3mf"/>
+  </mime-type>
+</mime-info>

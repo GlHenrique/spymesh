@@ -1,0 +1,222 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
+
+use eframe::egui::{self, Color32, Key, Modifiers, PointerButton, Sense};
+use eframe::{egui_glow, glow};
+use glam::Vec3;
+
+use crate::mesh::{self, Mesh};
+use crate::viewer::{Camera, Renderer};
+
+/// Cores no estilo do Quick Look: fundo escuro ou claro conforme o tema do sistema.
+const BACKGROUND_DARK: Color32 = Color32::from_rgb(30, 30, 30);
+const BACKGROUND_LIGHT: Color32 = Color32::from_rgb(236, 236, 236);
+/// Cinza do modelo (0–1): um pouco mais escuro no tema claro para não sumir no fundo.
+const MODEL_DARK: f32 = 0.86;
+const MODEL_LIGHT: f32 = 0.74;
+/// A fonte do egui não tem o símbolo ⌘, então o atalho vai por extenso.
+const OPEN_LABEL: &str = if cfg!(target_os = "macos") { "Abrir arquivo…  (Cmd+O)" } else { "Abrir arquivo…  (Ctrl+O)" };
+/// Instruções mostradas no rodapé (as mesmas da pré-visualização do Quick Look).
+const HINT: &str = "Arraste: girar · Roda ou pinça: zoom · Shift+arraste ou botão direito: mover · Duplo clique: reenquadrar";
+
+enum State {
+    Empty,
+    Loading(String),
+    Error(String),
+    Ready,
+}
+
+pub struct App {
+    renderer: Arc<Mutex<Renderer>>,
+    camera: Camera,
+    home: Camera,
+    state: State,
+    rx: mpsc::Receiver<(PathBuf, Result<Mesh, String>)>,
+    tx: mpsc::Sender<(PathBuf, Result<Mesh, String>)>,
+    logo: egui::TextureHandle,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, initial: Option<PathBuf>) -> Result<Self, String> {
+        let gl = cc.gl.as_ref().ok_or("OpenGL indisponível")?;
+        let renderer = Renderer::new(gl)?;
+        // Segue o tema do sistema; SPYMESH_THEME=light|dark força um (útil para testes).
+        let theme = match std::env::var("SPYMESH_THEME").as_deref() {
+            Ok("light") => egui::ThemePreference::Light,
+            Ok("dark") => egui::ThemePreference::Dark,
+            _ => egui::ThemePreference::System,
+        };
+        cc.egui_ctx.set_theme(theme);
+        crate::open_requests::set_context(cc.egui_ctx.clone());
+
+        let (w, h, rgba) = crate::logo::rgba();
+        let logo = cc.egui_ctx.load_texture(
+            "spymesh-logo",
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba),
+            egui::TextureOptions::LINEAR,
+        );
+
+        let (tx, rx) = mpsc::channel();
+        let camera = Camera::framing(Vec3::ZERO, 1.0);
+        let mut app = Self { renderer: Arc::new(Mutex::new(renderer)), camera, home: camera, state: State::Empty, rx, tx, logo };
+        if let Some(path) = initial {
+            app.open(&cc.egui_ctx, path);
+        }
+        Ok(app)
+    }
+
+    fn open(&mut self, ctx: &egui::Context, path: PathBuf) {
+        let name = file_name(&path);
+        if !mesh::is_supported(&path) {
+            self.state = State::Error(format!("{name}: formato não suportado (use STL, 3MF ou OBJ)"));
+            return;
+        }
+        self.state = State::Loading(name);
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = mesh::load(&path);
+            let _ = tx.send((path, result));
+            ctx.request_repaint();
+        });
+    }
+
+    fn open_dialog(&mut self, ctx: &egui::Context) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("Modelos 3D", mesh::EXTENSIONS)
+            .pick_file()
+        {
+            self.open(ctx, path);
+        }
+    }
+
+    fn finish_load(&mut self, ctx: &egui::Context, frame: &eframe::Frame, path: PathBuf, result: Result<Mesh, String>) {
+        let name = file_name(&path);
+        match result {
+            Ok(mesh) => {
+                let (min, max) = mesh.bounds();
+                let (min, max) = (Vec3::from(min), Vec3::from(max));
+                if let Some(gl) = frame.gl() {
+                    self.renderer.lock().unwrap().set_mesh(gl, &mesh);
+                }
+                self.home = Camera::framing((min + max) / 2.0, (max - min).length() / 2.0);
+                self.camera = self.home;
+                self.state = State::Ready;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Title(name));
+            }
+            Err(e) => self.state = State::Error(format!("{name}: {e}")),
+        }
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        while let Ok((path, result)) = self.rx.try_recv() {
+            self.finish_load(ctx, frame, path, result);
+        }
+        // Arquivos vindos do Finder ("Abrir com…") ou arrastados para a janela.
+        let mut incoming = crate::open_requests::take();
+        incoming.extend(ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()));
+        if let Some(path) = incoming.pop() {
+            self.open(ctx, path);
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::O)) {
+            self.open_dialog(ctx);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let rect = ui.max_rect();
+        let response = ui.allocate_rect(rect, Sense::click_and_drag());
+        let painter = ui.painter_at(rect);
+        let dark = ui.visuals().dark_mode;
+        painter.rect_filled(rect, 0.0, if dark { BACKGROUND_DARK } else { BACKGROUND_LIGHT });
+        let model_gray = if dark { MODEL_DARK } else { MODEL_LIGHT };
+        let hint = if dark { Color32::GRAY } else { Color32::from_gray(80) };
+
+        if let State::Ready = self.state {
+            let pan = response.dragged_by(PointerButton::Secondary)
+                || response.dragged_by(PointerButton::Middle)
+                || (response.dragged_by(PointerButton::Primary) && ui.input(|i| i.modifiers.shift));
+            let delta = response.drag_delta();
+            if pan {
+                self.camera.pan(delta.x, delta.y, rect.height());
+            } else if response.dragged_by(PointerButton::Primary) {
+                self.camera.rotate(delta.x, delta.y);
+            }
+            if response.hovered() {
+                let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
+                if scroll != 0.0 || pinch != 1.0 {
+                    self.camera.zoom((-scroll * 0.003).exp() / pinch);
+                }
+            }
+            if response.double_clicked() {
+                self.camera = self.home;
+            }
+
+            let renderer = self.renderer.clone();
+            let camera = self.camera;
+            let aspect = rect.width() / rect.height().max(1.0);
+            let callback = egui_glow::CallbackFn::new(move |_info, painter| {
+                renderer.lock().unwrap().paint(painter.gl(), &camera, aspect, model_gray);
+            });
+            painter.add(egui::PaintCallback { rect, callback: Arc::new(callback) });
+
+            let hint_color = if dark { Color32::from_gray(120) } else { Color32::from_gray(110) };
+            painter.text(
+                rect.center_bottom() - egui::vec2(0.0, 8.0),
+                egui::Align2::CENTER_BOTTOM,
+                HINT,
+                egui::FontId::proportional(11.0),
+                hint_color,
+            );
+        }
+
+        let hovering = ui.input(|i| !i.raw.hovered_files.is_empty());
+        if hovering {
+            painter.rect_stroke(rect.shrink(8.0), 12.0, (2.0, Color32::from_rgb(90, 140, 255)), egui::StrokeKind::Inside);
+        }
+
+        let message = match &self.state {
+            State::Empty => Some(("Arraste um arquivo STL, 3MF ou OBJ para cá".to_string(), hint)),
+            State::Loading(name) => Some((format!("Abrindo {name}…"), hint)),
+            State::Error(e) => Some((e.clone(), if dark { Color32::from_rgb(240, 120, 110) } else { Color32::from_rgb(190, 40, 30) })),
+            State::Ready => None,
+        };
+        if let Some((text, color)) = message {
+            let show_button = !matches!(self.state, State::Loading(_));
+            let show_logo = matches!(self.state, State::Empty) && rect.height() > 320.0;
+            let logo = (self.logo.id(), egui::vec2(112.0, 112.0));
+            let mut open = false;
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                ui.vertical_centered(|ui| {
+                    if show_logo {
+                        ui.add_space(rect.height() / 2.0 - 30.0 - 128.0);
+                        ui.add(egui::Image::new(logo));
+                        ui.add_space(16.0);
+                    } else {
+                        ui.add_space(rect.height() / 2.0 - 30.0);
+                    }
+                    ui.label(egui::RichText::new(text).size(16.0).color(color));
+                    ui.add_space(10.0);
+                    if show_button && ui.button(OPEN_LABEL).clicked() {
+                        open = true;
+                    }
+                });
+            });
+            if open {
+                self.open_dialog(ui.ctx());
+            }
+        }
+    }
+
+    fn on_exit(&mut self, gl: Option<&glow::Context>) {
+        if let Some(gl) = gl {
+            self.renderer.lock().unwrap().destroy(gl);
+        }
+    }
+}

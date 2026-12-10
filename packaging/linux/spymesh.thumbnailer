@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=/usr/bin/spymesh
+Exec=/usr/bin/spymesh --thumbnail %i %o %s
+MimeType=model/stl;application/sla;model/x.stl-ascii;model/x.stl-binary;model/obj;text/x-obj;model/3mf;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;

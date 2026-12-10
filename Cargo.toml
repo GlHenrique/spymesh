@@ -1,0 +1,100 @@
+[package]
+name = "spymesh"
+version = "0.1.0"
+edition = "2024"
+description = "Visualizador 3D simples para STL, 3MF e OBJ"
+license = "MIT"
+build = "build.rs"
+
+[lib]
+name = "spymesh"
+path = "src/lib.rs"
+
+[[bin]]
+name = "spymesh"
+path = "src/main.rs"
+
+# Extensão de miniaturas do Finder (só macOS; vai em SpyMesh.app/Contents/PlugIns).
+[[bin]]
+name = "spymesh-ql"
+path = "src/bin/spymesh-ql.rs"
+test = false
+
+# Pré-visualização 3D interativa no Quick Look / galeria do Finder (só macOS).
+[[bin]]
+name = "spymesh-qlpreview"
+path = "src/bin/spymesh-qlpreview.rs"
+test = false
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+glam = "0.34"
+stl_io = "0.11"
+tobj = "4"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+quick-xml = "0.42"
+rfd = "0.18"
+png = "0.18"
+
+[build-dependencies]
+winresource = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Registry", "Win32_UI_Shell"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSString", "NSURL", "NSObject", "NSError", "NSGeometry", "NSPathUtilities", "NSProcessInfo", "NSData", "NSArray", "NSDictionary"] }
+objc2-quick-look-thumbnailing = { version = "0.3", features = ["QLThumbnailProvider", "QLThumbnailRequest", "QLThumbnailReply", "block2"] }
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSViewController", "NSView", "NSColor", "NSGraphics", "NSEvent", "NSControl", "NSTextField", "NSText", "NSFont", "NSParagraphStyle", "NSButton", "NSButtonCell", "NSActionCell", "NSCell", "NSImage", "objc2-core-foundation"] }
+objc2-scene-kit = "0.3"
+objc2-quick-look-ui = { version = "0.3", default-features = false, features = ["std", "QLPreviewingController", "block2"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
+
+[package.metadata.packager]
+product-name = "SpyMesh"
+identifier = "io.github.spymesh"
+# Gerados de assets/SpyMesh_brand_assets/spymesh-icon.svg: .icns (macOS), .ico (Windows), PNGs (Linux).
+icons = ["assets/icon.icns", "assets/icon.ico", "assets/icon-512.png", "assets/icon-256.png", "assets/icon-128.png", "assets/icon-32.png"]
+category = "GraphicsAndDesign"
+out-dir = "dist"
+# Só o app vai no pacote (a extensão do Finder é montada à parte por scripts/package-macos.sh).
+binaries = [{ path = "spymesh", main = true }]
+
+# Windows: instalador NSIS com a logo.
+[package.metadata.packager.nsis]
+installer-icon = "assets/icon.ico"
+header-image = "assets/installer/nsis-header.bmp"
+sidebar-image = "assets/installer/nsis-sidebar.bmp"
+
+# Linux: thumbnailer (miniaturas no Nautilus/Dolphin/Thunar) e tipos MIME.
+[package.metadata.packager.deb.files]
+"packaging/linux/spymesh.thumbnailer" = "usr/share/thumbnailers/spymesh.thumbnailer"
+"packaging/linux/spymesh-mime.xml" = "usr/share/mime/packages/spymesh.xml"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["stl"]
+mime-type = "model/stl"
+name = "STL 3D Model"
+role = "viewer"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["3mf"]
+mime-type = "model/3mf"
+name = "3MF 3D Model"
+role = "viewer"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["obj"]
+mime-type = "model/obj"
+name = "OBJ 3D Model"
+role = "viewer"
+
+[workspace]
+members = [".", "crates/spymesh-windows"]

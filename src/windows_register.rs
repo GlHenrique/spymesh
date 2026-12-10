@@ -1,0 +1,112 @@
+//! Registra o handler de miniaturas do Explorer (STL, OBJ, 3MF) para o usuário atual.
+//!
+//! A DLL vem embutida no executável (veja build.rs). Na primeira execução ela é
+//! gravada em %LOCALAPPDATA%\SpyMesh e registrada em HKCU, sem pedir administrador.
+
+use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW,
+    RegSetValueExW,
+};
+use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+use windows::core::{HSTRING, PCWSTR};
+
+/// Mesmo CLSID de crates/spymesh-windows.
+const CLSID: &str = "{71CF5FB2-C1E0-46DF-986A-C1171C6C043F}";
+/// Categoria "thumbnail provider" do shell.
+const THUMBNAIL_SHELLEX: &str = "{e357fccd-a995-4576-b01f-234630154e96}";
+const EXTENSIONS: [&str; 3] = [".stl", ".obj", ".3mf"];
+
+#[cfg(has_thumbs_dll)]
+static DLL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/spymesh_thumbs.dll"));
+
+/// Chamado ao abrir o app. Silencioso: se falhar, o app funciona igual.
+pub fn ensure_registered() {
+    #[cfg(has_thumbs_dll)]
+    if let Err(e) = install() {
+        eprintln!("SpyMesh: não foi possível registrar as miniaturas: {e}");
+    }
+}
+
+#[cfg(has_thumbs_dll)]
+fn install() -> Result<(), String> {
+    let base = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA indefinido")?;
+    let dir = std::path::Path::new(&base).join("SpyMesh");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+
+    // Nome com versão + hash: uma DLL antiga pode estar em uso pelo Explorer.
+    let hash = DLL.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
+    let name = format!("spymesh_thumbs-{}-{hash:016x}.dll", env!("CARGO_PKG_VERSION"));
+    let dll_path = dir.join(&name);
+    if !dll_path.exists() {
+        std::fs::write(&dll_path, DLL).map_err(|e| e.to_string())?;
+    }
+    // Remove versões antigas (ignora as que estiverem em uso).
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.starts_with("spymesh_thumbs-") && n != name {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+
+    let dll = dll_path.to_string_lossy().into_owned();
+    let clsid_key = format!(r"Software\Classes\CLSID\{CLSID}");
+    set_value(&clsid_key, None, "SpyMesh Thumbnail Provider")?;
+    set_value(&format!(r"{clsid_key}\InprocServer32"), None, &dll)?;
+    set_value(&format!(r"{clsid_key}\InprocServer32"), Some("ThreadingModel"), "Apartment")?;
+    for ext in EXTENSIONS {
+        set_value(&format!(r"Software\Classes\{ext}\ShellEx\{THUMBNAIL_SHELLEX}"), None, CLSID)?;
+    }
+    notify_shell();
+    Ok(())
+}
+
+/// `spymesh --unregister-thumbnails`: remove o registro e a DLL.
+pub fn unregister() -> Result<(), String> {
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(format!(r"Software\Classes\CLSID\{CLSID}")));
+        for ext in EXTENSIONS {
+            let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(format!(r"Software\Classes\{ext}\ShellEx\{THUMBNAIL_SHELLEX}")));
+        }
+    }
+    if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+        let _ = std::fs::remove_dir_all(std::path::Path::new(&base).join("SpyMesh"));
+    }
+    notify_shell();
+    Ok(())
+}
+
+#[cfg_attr(not(has_thumbs_dll), allow(dead_code))]
+fn set_value(key: &str, name: Option<&str>, value: &str) -> Result<(), String> {
+    let mut hkey = HKEY::default();
+    unsafe {
+        let err = RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(key),
+            None,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut hkey,
+            None,
+        );
+        if err != ERROR_SUCCESS {
+            return Err(format!("RegCreateKeyExW({key}): {err:?}"));
+        }
+        let data: Vec<u8> = value.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+        let name = name.map(HSTRING::from);
+        let err = RegSetValueExW(hkey, name.as_ref().map_or(PCWSTR::null(), |n| PCWSTR(n.as_ptr())), None, REG_SZ, Some(&data));
+        let _ = RegCloseKey(hkey);
+        if err != ERROR_SUCCESS {
+            return Err(format!("RegSetValueExW({key}): {err:?}"));
+        }
+    }
+    Ok(())
+}
+
+fn notify_shell() {
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+}
