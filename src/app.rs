@@ -148,7 +148,7 @@ impl App {
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(format!("SpyMesh {version} está disponível (você tem a {}).", update::CURRENT_VERSION));
+                            ui.label(format!("Nova versão disponível: {version}"));
                             if ui.button("Baixar").clicked() {
                                 ctx.open_url(egui::OpenUrl::new_tab(url));
                             }
