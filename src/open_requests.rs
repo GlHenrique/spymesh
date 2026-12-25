@@ -26,6 +26,8 @@ pub fn set_context(ctx: eframe::egui::Context) {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UiRequest {
+    /// Só o menu do macOS pede; nos outros sistemas o botão abre a janela direto.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     About,
     CheckForUpdates,
 }

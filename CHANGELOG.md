@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0] - 2026-12-25
 
 ### Added
 
@@ -41,6 +41,7 @@
 
 - First release: a simple 3D viewer for STL, 3MF and OBJ on macOS, Windows and Linux.
 
+[0.3.0]: https://github.com/GlHenrique/spymesh/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/GlHenrique/spymesh/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/GlHenrique/spymesh/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/GlHenrique/spymesh/releases/tag/v0.1.0
