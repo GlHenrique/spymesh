@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `.3mf` colors in the app, thumbnails and Quick Look preview: standard 3MF materials and color
+  groups, plus Bambu Studio / OrcaSlicer filament colors and color painting.
+- The app is now in English, Portuguese, Spanish, French, Simplified Chinese and Italian. It follows
+  the system language; choose another one in the About window. The Quick Look preview, the Windows
+  installer and the Windows right-click menu are translated too.
+
+### Fixed
+
+- File names in Chinese and other scripts missing from the built-in font are now readable.
+- Negative parts, modifiers and support blockers/enforcers in Bambu Studio / OrcaSlicer projects are
+  no longer drawn as solid. The holes cut by negative parts are not shown.
+
 ## [0.2.1] - 2026-12-14
 
 ### Changed

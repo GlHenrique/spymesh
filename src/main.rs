@@ -13,7 +13,7 @@ mod viewer;
 mod windows_register;
 
 use eframe::egui;
-pub use spymesh::mesh;
+pub use spymesh::{i18n, mesh};
 
 /// `spymesh --thumbnail <entrada> <saida.png> [tamanho]`: gera a miniatura sem abrir janela
 /// (usado para testes e pelo thumbnailer do Linux).
@@ -22,7 +22,7 @@ fn thumbnail_cli(args: &[std::ffi::OsString]) -> Option<i32> {
         return None;
     }
     let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
-        eprintln!("uso: spymesh --thumbnail <entrada> <saida.png> [tamanho]");
+        eprintln!("usage: spymesh --thumbnail <input> <output.png> [size]");
         return Some(2);
     };
     let size = args.get(3).and_then(|s| s.to_str()?.parse().ok()).unwrap_or(256);

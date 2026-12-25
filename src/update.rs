@@ -5,6 +5,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::i18n;
+
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/GlHenrique/spymesh/releases/latest";
 pub const RELEASES_PAGE: &str = "https://github.com/GlHenrique/spymesh/releases";
 pub const REPOSITORY_PAGE: &str = "https://github.com/GlHenrique/spymesh";
@@ -75,15 +77,15 @@ fn fetch_latest() -> Result<Option<(String, String)>, String> {
         .header("User-Agent", concat!("SpyMesh/", env!("CARGO_PKG_VERSION")))
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| format!("sem conexão com o GitHub ({e})"))?;
+        .map_err(|e| i18n::fill(i18n::err_offline(), e))?;
     match response.status().as_u16() {
         200 => {}
         404 => return Ok(None),
-        code => return Err(format!("o GitHub respondeu {code}")),
+        code => return Err(i18n::fill(i18n::err_github(), code)),
     }
     let body = response.body_mut().read_to_string().map_err(|e| e.to_string())?;
     let json: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
-    let tag = json["tag_name"].as_str().ok_or("resposta sem tag_name")?.to_string();
+    let tag = json["tag_name"].as_str().ok_or("missing tag_name")?.to_string();
     let url = json["html_url"].as_str().unwrap_or(RELEASES_PAGE).to_string();
     Ok(Some((tag, url)))
 }

@@ -1,16 +1,44 @@
 //! Carregamento de malhas (STL, 3MF, OBJ) para um formato comum, sempre Z para cima.
 
 mod obj;
+mod paint;
 mod stl;
 mod threemf;
 
+use std::collections::HashMap;
 use std::path::Path;
+
+use crate::i18n;
+
+/// Cor RGBA (sRGB). Alfa 0 = sem cor definida: usa o cinza padrão.
+pub type Color = [u8; 4];
+pub const NO_COLOR: Color = [0; 4];
+
+/// Pedaço de um triângulo pintado: cantos em coordenadas baricêntricas e sua cor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Patch {
+    pub corners: [[f32; 3]; 3],
+    pub color: Color,
+}
 
 /// Malha triangular indexada. Coordenadas em Z-up.
 #[derive(Debug, Default, Clone)]
 pub struct Mesh {
     pub positions: Vec<[f32; 3]>,
     pub indices: Vec<u32>,
+    /// Cor de cada canto de cada triângulo; vazio se o modelo não tem cores.
+    pub colors: Vec<[Color; 3]>,
+    /// Triângulos com mais de uma cor (pintados no fatiador), já divididos.
+    pub patches: HashMap<u32, Vec<Patch>>,
+}
+
+/// Vértice pronto para a GPU.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct Vertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub color: Color,
 }
 
 impl Mesh {
@@ -21,6 +49,13 @@ impl Mesh {
     /// Junta outra malha a esta.
     pub fn append(&mut self, other: &Mesh) {
         let base = self.positions.len() as u32;
+        let first = self.triangle_count();
+        if !(self.colors.is_empty() && other.colors.is_empty()) {
+            self.colors.resize(first, [NO_COLOR; 3]);
+            self.colors.extend_from_slice(&other.colors);
+            self.colors.resize(first + other.triangle_count(), [NO_COLOR; 3]);
+        }
+        self.patches.extend(other.patches.iter().map(|(f, p)| (f + first as u32, p.clone())));
         self.positions.extend_from_slice(&other.positions);
         self.indices.extend(other.indices.iter().map(|i| i + base));
     }
@@ -41,6 +76,11 @@ impl Mesh {
 
 pub const EXTENSIONS: &[&str] = &["stl", "3mf", "obj"];
 
+/// Mensagem de arquivo ilegível, com o detalhe técnico (em inglês, vindo da biblioteca).
+fn invalid(detail: impl std::fmt::Display) -> String {
+    i18n::fill(i18n::err_invalid(), detail)
+}
+
 pub fn is_supported(path: &Path) -> bool {
     extension(path).is_some_and(|e| EXTENSIONS.contains(&e.as_str()))
 }
@@ -54,7 +94,7 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
         Some("stl") => stl::load(path),
         Some("3mf") => threemf::load(path),
         Some("obj") => obj::load(path),
-        _ => Err("Formato não suportado (use STL, 3MF ou OBJ)".to_string()),
+        _ => Err(i18n::err_format().to_string()),
     }?;
     check(mesh)
 }
@@ -98,15 +138,24 @@ fn sniff(bytes: &[u8]) -> Format {
 
 fn check(mesh: Mesh) -> Result<Mesh, String> {
     if mesh.indices.is_empty() {
-        return Err("O arquivo não tem triângulos".to_string());
+        return Err(i18n::err_empty().to_string());
     }
     Ok(mesh)
 }
 
-/// Vértices prontos para a GPU: posição + normal, 3 por triângulo.
+/// Clareia as cores escuras: uma peça preta sumiria no fundo escuro e perderia o relevo.
+/// As demais ficam como estão.
+fn visible(c: Color) -> Color {
+    let max = c[0].max(c[1]).max(c[2]) as f32;
+    let lift = (62.0 + 0.4 * max - max).max(0.0) as u8;
+    if c[3] == 0 { c } else { [c[0] + lift, c[1] + lift, c[2] + lift, c[3]] }
+}
+
+/// Vértices prontos para a GPU: posição, normal e cor, 3 por triângulo.
+/// Triângulos pintados com várias cores saem divididos, com as normais do original.
 /// As normais são suaves entre faces com ângulo menor que `crease_deg`
 /// e duras nas quinas (como o Quick Look do macOS).
-pub fn shade_vertices(mesh: &Mesh, crease_deg: f32) -> Vec<[f32; 6]> {
+pub fn shade_vertices(mesh: &Mesh, crease_deg: f32) -> Vec<Vertex> {
     let tri_count = mesh.triangle_count();
     let pos = |i: u32| glam::Vec3::from(mesh.positions[i as usize]);
 
@@ -138,7 +187,8 @@ pub fn shade_vertices(mesh: &Mesh, crease_deg: f32) -> Vec<[f32; 6]> {
     let mut out = Vec::with_capacity(tri_count * 3);
     for (f, t) in mesh.indices.chunks_exact(3).enumerate() {
         let nf = face_normals[f].normalize_or_zero();
-        for &i in t {
+        let mut corners = [(glam::Vec3::ZERO, glam::Vec3::ZERO); 3];
+        for (k, &i) in t.iter().enumerate() {
             let mut n = glam::Vec3::ZERO;
             let range = start[i as usize] as usize..start[i as usize + 1] as usize;
             for &g in &faces_of[range] {
@@ -148,8 +198,24 @@ pub fn shade_vertices(mesh: &Mesh, crease_deg: f32) -> Vec<[f32; 6]> {
                 }
             }
             let n = if n.length_squared() > 0.0 { n.normalize() } else { nf };
-            let p = mesh.positions[i as usize];
-            out.push([p[0], p[1], p[2], n.x, n.y, n.z]);
+            corners[k] = (pos(i), n);
+        }
+        if let Some(patches) = mesh.patches.get(&(f as u32)) {
+            for patch in patches {
+                for w in patch.corners {
+                    let mix = |v: [glam::Vec3; 3]| v[0] * w[0] + v[1] * w[1] + v[2] * w[2];
+                    out.push(Vertex {
+                        position: mix(corners.map(|c| c.0)).to_array(),
+                        normal: mix(corners.map(|c| c.1)).normalize_or(nf).to_array(),
+                        color: visible(patch.color),
+                    });
+                }
+            }
+        } else {
+            let colors = mesh.colors.get(f).copied().unwrap_or([NO_COLOR; 3]);
+            for ((p, n), color) in corners.into_iter().zip(colors) {
+                out.push(Vertex { position: p.to_array(), normal: n.to_array(), color: visible(color) });
+            }
         }
     }
     out
@@ -157,7 +223,6 @@ pub fn shade_vertices(mesh: &Mesh, crease_deg: f32) -> Vec<[f32; 6]> {
 
 /// Junta vértices com a mesma posição (necessário para normais suaves em OBJ/3MF sem índice compartilhado).
 pub fn weld(mesh: &mut Mesh) {
-    use std::collections::HashMap;
     let mut map: HashMap<[u32; 3], u32> = HashMap::with_capacity(mesh.positions.len());
     let mut new_pos = Vec::with_capacity(mesh.positions.len());
     let remap: Vec<u32> = mesh
@@ -191,7 +256,7 @@ pub(crate) mod tests {
             0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
             1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
         ];
-        Mesh { positions: p.to_vec(), indices: idx.to_vec() }
+        Mesh { positions: p.to_vec(), indices: idx.to_vec(), ..Default::default() }
     }
 
     #[test]
@@ -199,7 +264,30 @@ pub(crate) mod tests {
         let v = shade_vertices(&cube(), 30.0);
         assert_eq!(v.len(), 36);
         // Primeira face (z=0) deve apontar para -Z.
-        assert!((v[0][5] + 1.0).abs() < 1e-5, "{:?}", v[0]);
+        assert!((v[0].normal[2] + 1.0).abs() < 1e-5, "{:?}", v[0]);
+    }
+
+    #[test]
+    fn append_keeps_colors_aligned() {
+        let red = [255, 0, 0, 255];
+        let mut colored = cube();
+        colored.colors = vec![[red; 3]; 12];
+        let whole = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        colored.patches.insert(2, vec![Patch { corners: whole, color: red }]);
+        let mut m = cube();
+        m.append(&colored);
+        m.append(&cube());
+        assert_eq!(m.colors.len(), 36);
+        assert_eq!((m.colors[11][0], m.colors[12][0], m.colors[24][0]), (NO_COLOR, red, NO_COLOR));
+        assert!(m.patches.contains_key(&14));
+        assert_eq!(shade_vertices(&m, 30.0).len(), 36 * 3);
+    }
+
+    #[test]
+    fn only_dark_colors_are_lightened() {
+        assert_eq!(visible([0, 0, 0, 255]), [62, 62, 62, 255]);
+        assert_eq!(visible([247, 0, 7, 255]), [247, 0, 7, 255]);
+        assert_eq!(visible(NO_COLOR), NO_COLOR);
     }
 
     #[test]
@@ -217,6 +305,7 @@ pub(crate) mod tests {
         let mut m = Mesh {
             positions: vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [1., 0., 0.], [0., 1., 0.], [1., 1., 0.]],
             indices: vec![0, 1, 2, 3, 5, 4],
+            ..Default::default()
         };
         weld(&mut m);
         assert_eq!(m.positions.len(), 4);

@@ -3,7 +3,7 @@
 use eframe::glow::{self, HasContext};
 use glam::{Mat3, Mat4, Vec3};
 
-use crate::mesh::{self, Mesh};
+use crate::mesh::{self, Mesh, Vertex};
 
 /// Câmera orbital em torno de `target`, com Z para cima.
 #[derive(Clone, Copy)]
@@ -77,11 +77,14 @@ pub struct Renderer {
 const VS: &str = r#"
 layout(location = 0) in vec3 a_pos;
 layout(location = 1) in vec3 a_normal;
+layout(location = 2) in vec4 a_color;
 uniform mat4 u_mvp;
 uniform mat4 u_view;
 out vec3 v_normal;
+out vec4 v_color;
 void main() {
     v_normal = mat3(u_view) * a_normal;
+    v_color = a_color;
     gl_Position = u_mvp * vec4(a_pos, 1.0);
 }
 "#;
@@ -89,6 +92,7 @@ void main() {
 // Luzes fixas em relação à câmera (como no Quick Look): o modelo fica sempre bem iluminado.
 const FS: &str = r#"
 in vec3 v_normal;
+in vec4 v_color;
 uniform float u_base;
 out vec4 out_color;
 void main() {
@@ -102,7 +106,8 @@ void main() {
         + 0.55 * max(dot(n, key), 0.0)
         + 0.22 * max(dot(n, fill), 0.0);
     float spec = pow(max(dot(n, normalize(key + view)), 0.0), 40.0) * 0.12;
-    vec3 base = vec3(u_base);
+    // Alfa 0 = sem cor.
+    vec3 base = v_color.a < 0.5 ? vec3(u_base) : v_color.rgb;
     vec3 c = base * light + vec3(spec);
     out_color = vec4(pow(c, vec3(1.0 / 1.1)), 1.0);
 }
@@ -137,11 +142,13 @@ impl Renderer {
             let vbo = gl.create_buffer()?;
             gl.bind_vertex_array(Some(vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            let stride = 6 * 4;
+            let stride = std::mem::size_of::<Vertex>() as i32;
             gl.enable_vertex_attrib_array(0);
             gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, stride, 0);
             gl.enable_vertex_attrib_array(1);
             gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, stride, 12);
+            gl.enable_vertex_attrib_array(2);
+            gl.vertex_attrib_pointer_f32(2, 4, glow::UNSIGNED_BYTE, true, stride, 24);
             gl.bind_vertex_array(None);
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
 
@@ -152,7 +159,7 @@ impl Renderer {
     pub fn set_mesh(&mut self, gl: &glow::Context, mesh: &Mesh) {
         let verts = mesh::shade_vertices(mesh, 35.0);
         let bytes: &[u8] = unsafe {
-            std::slice::from_raw_parts(verts.as_ptr().cast(), verts.len() * std::mem::size_of::<[f32; 6]>())
+            std::slice::from_raw_parts(verts.as_ptr().cast(), std::mem::size_of_val(verts.as_slice()))
         };
         unsafe {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.vbo));

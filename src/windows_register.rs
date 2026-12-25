@@ -21,7 +21,6 @@ const EXTENSIONS: [&str; 3] = [".stl", ".obj", ".3mf"];
 /// padrão da extensão (Bambu Studio, Orca, 3D Viewer…). O instalador grava a mesma
 /// chave (Cargo.toml, nsis.preinstall-section); a de HKCU tem prioridade.
 const CONTEXT_MENU_KEY: &str = r"Software\Classes\SystemFileAssociations\{ext}\shell\SpyMesh";
-const CONTEXT_MENU_LABEL: &str = "Abrir no SpyMesh";
 
 fn context_menu_key(ext: &str) -> String {
     CONTEXT_MENU_KEY.replace("{ext}", ext)
@@ -83,7 +82,7 @@ fn register_context_menu() -> Result<(), String> {
     let exe = exe.to_string_lossy();
     for ext in EXTENSIONS {
         let key = context_menu_key(ext);
-        set_value(&key, None, CONTEXT_MENU_LABEL)?;
+        set_value(&key, None, crate::i18n::open_in_app())?;
         set_value(&key, Some("Icon"), &format!("\"{exe}\",0"))?;
         set_value(&format!(r"{key}\command"), None, &format!("\"{exe}\" \"%1\""))?;
     }

@@ -5,6 +5,7 @@ use eframe::egui::{self, Color32, Key, Modifiers, PointerButton, Sense};
 use eframe::{egui_glow, glow};
 use glam::Vec3;
 
+use crate::i18n::{self as t, fill};
 use crate::mesh::{self, Mesh};
 use crate::open_requests::UiRequest;
 use crate::update::{self, Checker, Status};
@@ -17,9 +18,7 @@ const BACKGROUND_LIGHT: Color32 = Color32::from_rgb(236, 236, 236);
 const MODEL_DARK: f32 = 0.86;
 const MODEL_LIGHT: f32 = 0.74;
 /// A fonte do egui não tem o símbolo ⌘, então o atalho vai por extenso.
-const OPEN_LABEL: &str = if cfg!(target_os = "macos") { "Abrir arquivo…  (Cmd+O)" } else { "Abrir arquivo…  (Ctrl+O)" };
-/// Instruções mostradas no rodapé (as mesmas da pré-visualização do Quick Look).
-const HINT: &str = "Arraste: girar · Roda ou pinça: zoom · Shift+arraste ou botão direito: mover · Duplo clique: reenquadrar";
+const OPEN_SHORTCUT: &str = if cfg!(target_os = "macos") { "(Cmd+O)" } else { "(Ctrl+O)" };
 
 enum State {
     Empty,
@@ -44,7 +43,7 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, initial: Option<PathBuf>) -> Result<Self, String> {
-        let gl = cc.gl.as_ref().ok_or("OpenGL indisponível")?;
+        let gl = cc.gl.as_ref().ok_or(t::err_opengl())?;
         let renderer = Renderer::new(gl)?;
         // Segue o tema do sistema; SPYMESH_THEME=light|dark força um (útil para testes).
         let theme = match std::env::var("SPYMESH_THEME").as_deref() {
@@ -85,7 +84,7 @@ impl App {
     fn open(&mut self, ctx: &egui::Context, path: PathBuf) {
         let name = file_name(&path);
         if !mesh::is_supported(&path) {
-            self.state = State::Error(format!("{name}: formato não suportado (use STL, 3MF ou OBJ)"));
+            self.state = State::Error(format!("{name}: {}", t::err_format()));
             return;
         }
         self.state = State::Loading(name);
@@ -100,7 +99,7 @@ impl App {
 
     fn open_dialog(&mut self, ctx: &egui::Context) {
         if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Modelos 3D", mesh::EXTENSIONS)
+            .add_filter(t::models_filter(), mesh::EXTENSIONS)
             .pick_file()
         {
             self.open(ctx, path);
@@ -136,7 +135,7 @@ impl App {
             egui::Area::new(egui::Id::unique("about-button"))
                 .anchor(egui::Align2::RIGHT_TOP, [-10.0, 10.0])
                 .show(ctx, |ui| {
-                    if ui.small_button("Sobre").clicked() {
+                    if ui.small_button(t::about()).clicked() {
                         self.show_about = !self.show_about;
                     }
                 });
@@ -148,11 +147,11 @@ impl App {
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(format!("Nova versão disponível: {version}"));
-                            if ui.button("Baixar").clicked() {
+                            ui.label(fill(t::new_version(), version));
+                            if ui.button(t::download()).clicked() {
                                 ctx.open_url(egui::OpenUrl::new_tab(url));
                             }
-                            if ui.button("Agora não").clicked() {
+                            if ui.button(t::not_now()).clicked() {
                                 self.show_update_banner = false;
                             }
                         });
@@ -166,7 +165,8 @@ impl App {
         let mut open = true;
         let mut check = false;
         let logo = (self.logo.id(), egui::vec2(72.0, 72.0));
-        egui::Window::new("Sobre o SpyMesh")
+        egui::Window::new(t::about_app())
+            .id(egui::Id::unique("about-window"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -176,15 +176,17 @@ impl App {
                 ui.vertical_centered(|ui| {
                     ui.add(egui::Image::new(logo));
                     ui.heading("SpyMesh");
-                    ui.label(format!("Versão {}", update::CURRENT_VERSION));
+                    ui.label(fill(t::version(), update::CURRENT_VERSION));
                     ui.add_space(4.0);
-                    ui.label("Visualizador 3D simples para STL, 3MF e OBJ.");
-                    ui.hyperlink_to("Código no GitHub", update::REPOSITORY_PAGE);
+                    ui.label(t::tagline());
+                    ui.hyperlink_to(t::source_code(), update::REPOSITORY_PAGE);
                     ui.add_space(8.0);
+                    language_picker(ui);
+                    ui.add_space(4.0);
                     ui.separator();
                     ui.add_space(4.0);
                     let checking = status == Status::Checking;
-                    if ui.add_enabled(!checking, egui::Button::new("Verificar atualizações")).clicked() {
+                    if ui.add_enabled(!checking, egui::Button::new(t::check_updates())).clicked() {
                         check = true;
                     }
                     ui.add_space(4.0);
@@ -193,20 +195,20 @@ impl App {
                         Status::Checking => {
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                ui.label("Verificando…");
+                                ui.label(t::checking());
                             });
                         }
                         Status::UpToDate => {
-                            ui.label("Você está usando a versão mais recente.");
+                            ui.label(t::up_to_date());
                         }
                         Status::Available { version, url } => {
-                            ui.label(egui::RichText::new(format!("Nova versão disponível: {version}")).strong());
-                            if ui.button("Baixar").clicked() {
+                            ui.label(egui::RichText::new(fill(t::new_version(), version)).strong());
+                            if ui.button(t::download()).clicked() {
                                 ctx.open_url(egui::OpenUrl::new_tab(url));
                             }
                         }
                         Status::Failed(e) => {
-                            ui.label(format!("Não foi possível verificar: {e}"));
+                            ui.label(fill(t::check_failed(), e));
                         }
                     }
                 });
@@ -215,6 +217,28 @@ impl App {
         if check {
             self.updates.check(ctx);
         }
+    }
+}
+
+/// Lista de idiomas, cada um escrito no próprio idioma.
+fn language_picker(ui: &mut egui::Ui) {
+    let before = t::chosen();
+    let mut choice = before;
+    let name = |c: Option<t::Lang>| c.map_or(t::language_auto(), |l| t::LANGS[l as usize].2);
+    ui.label(t::language());
+    egui::ComboBox::from_id_salt("language").width(180.0).selected_text(name(before)).show_ui(ui, |ui| {
+        ui.selectable_value(&mut choice, None, name(None));
+        for (lang, _, own_name) in t::LANGS {
+            ui.selectable_value(&mut choice, Some(lang), own_name);
+        }
+    });
+    if choice != before {
+        t::choose(choice);
+        #[cfg(target_os = "macos")]
+        crate::macos_menu::set_titles();
+        #[cfg(windows)]
+        crate::windows_register::ensure_registered();
+        ui.ctx().request_repaint();
     }
 }
 
@@ -285,7 +309,7 @@ impl eframe::App for App {
             painter.text(
                 rect.center_bottom() - egui::vec2(0.0, 8.0),
                 egui::Align2::CENTER_BOTTOM,
-                HINT,
+                t::hint(),
                 egui::FontId::proportional(11.0),
                 hint_color,
             );
@@ -297,8 +321,8 @@ impl eframe::App for App {
         }
 
         let message = match &self.state {
-            State::Empty => Some(("Arraste um arquivo STL, 3MF ou OBJ para cá".to_string(), hint)),
-            State::Loading(name) => Some((format!("Abrindo {name}…"), hint)),
+            State::Empty => Some((t::drop_here().to_string(), hint)),
+            State::Loading(name) => Some((fill(t::opening(), name), hint)),
             State::Error(e) => Some((e.clone(), if dark { Color32::from_rgb(240, 120, 110) } else { Color32::from_rgb(190, 40, 30) })),
             State::Ready => None,
         };
@@ -318,7 +342,7 @@ impl eframe::App for App {
                     }
                     ui.label(egui::RichText::new(text).size(16.0).color(color));
                     ui.add_space(10.0);
-                    if show_button && ui.button(OPEN_LABEL).clicked() {
+                    if show_button && ui.button(format!("{}  {OPEN_SHORTCUT}", t::open_file())).clicked() {
                         open = true;
                     }
                 });

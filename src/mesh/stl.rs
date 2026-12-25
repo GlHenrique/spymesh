@@ -8,7 +8,7 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
 }
 
 pub fn load_from<R: Read + Seek>(reader: &mut R) -> Result<Mesh, String> {
-    let stl = stl_io::read_stl(reader).map_err(|e| format!("STL inválido: {e}"))?;
+    let stl = stl_io::read_stl(reader).map_err(super::invalid)?;
     Ok(Mesh {
         positions: stl.vertices.iter().map(|v| v.0).collect(),
         indices: stl
@@ -16,6 +16,7 @@ pub fn load_from<R: Read + Seek>(reader: &mut R) -> Result<Mesh, String> {
             .iter()
             .flat_map(|f| f.vertices.map(|i| i as u32))
             .collect(),
+        ..Default::default()
     })
 }
 

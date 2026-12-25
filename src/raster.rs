@@ -4,7 +4,7 @@
 
 use glam::{Mat3, Vec3};
 
-use crate::mesh::{self, Mesh};
+use crate::mesh::{self, Color, Mesh};
 
 /// Imagem RGBA 8 bits, fundo transparente.
 pub struct Image {
@@ -38,7 +38,7 @@ pub fn render(mesh: &Mesh, size: u32) -> Image {
     let projected: Vec<[f32; 3]> = verts
         .iter()
         .map(|v| {
-            let p = view.transform_point3(Vec3::new(v[0], v[1], v[2]));
+            let p = view.transform_point3(Vec3::from(v.position));
             let w = (-p.z).max(1e-6);
             [p.x * focal / w, p.y * focal / w, w]
         })
@@ -56,7 +56,7 @@ pub fn render(mesh: &Mesh, size: u32) -> Image {
 
     let n = (s * s) as usize;
     let mut depth = vec![f32::INFINITY; n];
-    let mut color = vec![0f32; n];
+    let mut color = vec![Vec3::ZERO; n];
     let mut covered = vec![false; n];
 
     for (tri, src) in projected.chunks_exact(3).zip(verts.chunks_exact(3)) {
@@ -67,7 +67,8 @@ pub fn render(mesh: &Mesh, size: u32) -> Image {
         if area.abs() < 1e-12 {
             continue;
         }
-        let normals = [0, 1, 2].map(|k| normal_m * Vec3::new(src[k][3], src[k][4], src[k][5]));
+        let normals = [0, 1, 2].map(|k| normal_m * Vec3::from(src[k].normal));
+        let bases = [0, 1, 2].map(|k| base_color(src[k].color));
         let x0 = a[0].min(b[0]).min(c[0]).floor().max(0.0) as u32;
         let x1 = (a[0].max(b[0]).max(c[0]).ceil() as u32).min(s - 1);
         let y0 = a[1].min(b[1]).min(c[1]).floor().max(0.0) as u32;
@@ -94,7 +95,7 @@ pub fn render(mesh: &Mesh, size: u32) -> Image {
                 depth[i] = z;
                 covered[i] = true;
                 let nrm = normals[0] * w0 + normals[1] * w1 + normals[2] * w2;
-                color[i] = shade(nrm);
+                color[i] = shade(nrm, bases[0] * w0 + bases[1] * w1 + bases[2] * w2);
             }
         }
     }
@@ -104,7 +105,7 @@ pub fn render(mesh: &Mesh, size: u32) -> Image {
     let ss = SUPERSAMPLE as usize;
     for y in 0..size as usize {
         for x in 0..size as usize {
-            let (mut sum, mut cov) = (0f32, 0usize);
+            let (mut sum, mut cov) = (Vec3::ZERO, 0usize);
             for dy in 0..ss {
                 for dx in 0..ss {
                     let i = (y * ss + dy) * s as usize + x * ss + dx;
@@ -115,9 +116,9 @@ pub fn render(mesh: &Mesh, size: u32) -> Image {
                 }
             }
             if cov > 0 {
-                let v = (sum / cov as f32 * 255.0).round().clamp(0.0, 255.0) as u8;
+                let [r, g, b] = (sum / cov as f32 * 255.0).to_array().map(|c| c.round().clamp(0.0, 255.0) as u8);
                 let o = (y * size as usize + x) * 4;
-                rgba[o..o + 4].copy_from_slice(&[v, v, v, (cov * 255 / (ss * ss)) as u8]);
+                rgba[o..o + 4].copy_from_slice(&[r, g, b, (cov * 255 / (ss * ss)) as u8]);
             }
         }
     }
@@ -125,7 +126,7 @@ pub fn render(mesh: &Mesh, size: u32) -> Image {
 }
 
 /// Mesma iluminação do shader do visualizador (luzes presas à câmera).
-fn shade(n: Vec3) -> f32 {
+fn shade(n: Vec3, base: Vec3) -> Vec3 {
     let mut n = n.normalize_or_zero();
     if n.z < 0.0 {
         n = -n; // face de trás: ilumina como frente
@@ -135,7 +136,15 @@ fn shade(n: Vec3) -> f32 {
     let hemi = 0.5 + 0.5 * n.y;
     let light = 0.22 + 0.12 * hemi + 0.55 * n.dot(key).max(0.0) + 0.22 * n.dot(fill).max(0.0);
     let spec = n.dot((key + Vec3::Z).normalize()).max(0.0).powf(40.0) * 0.12;
-    (0.86 * light + spec).max(0.0).powf(1.0 / 1.1)
+    (base * light + Vec3::splat(spec)).max(Vec3::ZERO).powf(1.0 / 1.1)
+}
+
+/// Cor do material antes da luz (igual ao shader do visualizador).
+fn base_color(c: Color) -> Vec3 {
+    if c[3] == 0 {
+        return Vec3::splat(0.86);
+    }
+    Vec3::new(c[0] as f32, c[1] as f32, c[2] as f32) / 255.0
 }
 
 impl Image {
@@ -174,6 +183,15 @@ pub fn thumbnail_png(path: &std::path::Path, size: u32) -> Result<Vec<u8>, Strin
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn renders_colors() {
+        let mut cube = crate::mesh::tests::cube();
+        cube.colors = vec![[[255, 0, 0, 255]; 3]; 12];
+        let img = super::render(&cube, 64);
+        let c = ((32 * 64 + 32) * 4) as usize;
+        assert!(img.rgba[c] > 2 * img.rgba[c + 1], "{:?}", &img.rgba[c..c + 4]);
+    }
+
     #[test]
     fn renders_cube() {
         let img = super::render(&crate::mesh::tests::cube(), 64);

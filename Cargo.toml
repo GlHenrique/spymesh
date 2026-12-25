@@ -2,7 +2,7 @@
 name = "spymesh"
 version = "0.2.1"
 edition = "2024"
-description = "Visualizador 3D simples para STL, 3MF e OBJ"
+description = "A simple 3D viewer for STL, 3MF and OBJ"
 license = "MIT"
 build = "build.rs"
 
@@ -27,7 +27,7 @@ path = "src/bin/spymesh-qlpreview.rs"
 test = false
 
 [dependencies]
-eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "links"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "links", "system_fonts"] }
 glam = "0.34"
 stl_io = "0.11"
 tobj = "4"
@@ -45,11 +45,11 @@ serde_json = "1"
 winresource = "0.1"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Registry", "Win32_UI_Shell"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_System_Registry", "Win32_UI_Shell"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSString", "NSURL", "NSObject", "NSError", "NSGeometry", "NSPathUtilities", "NSProcessInfo", "NSData", "NSArray", "NSDictionary"] }
+objc2-foundation = { version = "0.3", features = ["NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSString", "NSURL", "NSObject", "NSError", "NSGeometry", "NSLocale", "NSPathUtilities", "NSProcessInfo", "NSData", "NSArray", "NSDictionary"] }
 objc2-quick-look-thumbnailing = { version = "0.3", features = ["QLThumbnailProvider", "QLThumbnailRequest", "QLThumbnailReply", "block2"] }
 block2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSViewController", "NSView", "NSColor", "NSGraphics", "NSEvent", "NSControl", "NSTextField", "NSText", "NSFont", "NSParagraphStyle", "NSButton", "NSButtonCell", "NSActionCell", "NSCell", "NSImage", "NSMenu", "NSMenuItem", "NSApplication", "objc2-core-foundation"] }
@@ -75,16 +75,30 @@ out-dir = "dist"
 # Só o app vai no pacote (a extensão do Finder é montada à parte por scripts/package-macos.sh).
 binaries = [{ path = "spymesh", main = true }]
 
+# macOS: idiomas suportados (o painel "Abrir" do sistema segue essa lista).
+[package.metadata.packager.macos]
+info-plist-path = "packaging/macos/SpyMesh-Info.plist"
+
 # Windows: instalador NSIS com a logo.
 [package.metadata.packager.nsis]
 installer-icon = "assets/icon.ico"
 header-image = "assets/installer/nsis-header.bmp"
 sidebar-image = "assets/installer/nsis-sidebar.bmp"
+# Segue o idioma do Windows; o primeiro da lista é o padrão.
+languages = ["English", "PortugueseBR", "Spanish", "French", "SimpChinese", "Italian"]
+# O cargo-packager não traz as mensagens em italiano.
+custom-language-file = { Italian = "packaging/windows/Italian.nsh" }
 # "Abrir no SpyMesh" no botão direito de .stl/.obj/.3mf (no Windows 11 fica em
 # "Mostrar mais opções"). O app regrava a mesma chave em HKCU ao abrir.
 preinstall-section = '''
+LangString openInSpyMesh ${LANG_ENGLISH} "Open in SpyMesh"
+LangString openInSpyMesh ${LANG_PORTUGUESEBR} "Abrir no SpyMesh"
+LangString openInSpyMesh ${LANG_SPANISH} "Abrir en SpyMesh"
+LangString openInSpyMesh ${LANG_FRENCH} "Ouvrir dans SpyMesh"
+LangString openInSpyMesh ${LANG_SIMPCHINESE} "用 SpyMesh 打开"
+LangString openInSpyMesh ${LANG_ITALIAN} "Apri in SpyMesh"
 !macro SpyMeshContextMenu EXT
-  WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh" "" "Abrir no SpyMesh"
+  WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh" "" "$(openInSpyMesh)"
   WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh" "Icon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
   WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\${EXT}\shell\SpyMesh\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
 !macroend

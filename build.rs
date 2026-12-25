@@ -26,7 +26,7 @@ fn embed_windows_icon() {
         res.set("ProductName", "SpyMesh");
         res.set("CompanyName", "SpyMesh");
         res.set("LegalCopyright", "Copyright (c) 2026 SpyMesh contributors");
-        res.set("FileDescription", "SpyMesh — visualizador 3D");
+        res.set("FileDescription", "SpyMesh");
         res.compile().expect("falha ao embutir o ícone no executável");
     }
 }

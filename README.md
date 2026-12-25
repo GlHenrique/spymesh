@@ -17,9 +17,19 @@ Written in pure Rust (egui + OpenGL). Runs on macOS, Windows and Linux.
 
 SpyMesh checks GitHub for a newer release when it starts and shows a notice if there is one
 (the download opens in your browser). You can also check from **About** (on macOS, in the
-SpyMesh menu: **Sobre o SpyMesh** / **Verificar atualizações…**).
+SpyMesh menu: **About SpyMesh** / **Check for updates…**).
+
+Colors in `.3mf` files are shown in the app, thumbnails and previews: standard 3MF materials and
+the filament colors and painting from Bambu Studio / OrcaSlicer. Very dark colors are lightened a
+little so the shape stays visible. Textures and PrusaSlicer's own color data are not read.
 
 The window follows the system light/dark mode (`SPYMESH_THEME=light` or `dark` forces one).
+
+## Languages
+
+English, Portuguese, Spanish, French, Simplified Chinese and Italian. SpyMesh follows the system
+language; to use another one, choose it in the About window. The Quick Look preview always follows
+the system. All texts are in [`src/i18n.rs`](src/i18n.rs).
 
 ## Privacy
 
@@ -28,7 +38,7 @@ SpyMesh does not collect any data. There are no accounts, analytics, telemetry o
 - **Your files never leave your computer.** Models, thumbnails and previews are read and rendered
   locally; nothing is uploaded anywhere.
 - **The only network request is the update check.** When the app starts (or when you click
-  **Verificar atualizações**), it asks GitHub's public API for the latest release of this
+  **Check for updates**), it asks GitHub's public API for the latest release of this
   repository. That request carries no information about you or your files: only the app
   version in the `User-Agent` header (`SpyMesh/<version>`). Like any web request, GitHub can see
   your IP address. If you're offline, the check simply fails silently and the app works the same.
@@ -59,8 +69,7 @@ If old thumbnails keep showing up, clear the cache:
 - Windows: Disk Cleanup → "Thumbnails"
 - Linux: `rm -rf ~/.cache/thumbnails`
 
-On Windows, right-clicking an STL, OBJ or 3MF file also shows **Abrir no SpyMesh** (Open in
-SpyMesh), whatever app is the default for that file type. On Windows 11 it's under
+On Windows, right-clicking an STL, OBJ or 3MF file also shows **Open in SpyMesh**, whatever app is the default for that file type. On Windows 11 it's under
 **Show more options**.
 
 To remove the registration on Windows (thumbnails and menu item): `spymesh.exe --unregister-thumbnails`.

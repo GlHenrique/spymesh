@@ -9,13 +9,13 @@ const OPTIONS: tobj::LoadOptions = tobj::LoadOptions {
 };
 
 pub fn load(path: &Path) -> Result<Mesh, String> {
-    let (models, _materials) = tobj::load_obj(path, &OPTIONS).map_err(|e| format!("OBJ inválido: {e}"))?;
+    let (models, _materials) = tobj::load_obj(path, &OPTIONS).map_err(super::invalid)?;
     Ok(convert(&models))
 }
 
 pub fn load_from_bytes(src: &[u8]) -> Result<Mesh, String> {
     let (models, _) = tobj::load_obj_buf(&mut std::io::BufReader::new(src), &OPTIONS, |_| Err(tobj::LoadError::OpenFileFailed))
-        .map_err(|e| format!("OBJ inválido: {e}"))?;
+        .map_err(super::invalid)?;
     Ok(convert(&models))
 }
 
@@ -26,6 +26,7 @@ fn convert(models: &[tobj::Model]) -> Mesh {
         let part = Mesh {
             positions: m.mesh.positions.chunks_exact(3).map(|p| [p[0], -p[2], p[1]]).collect(),
             indices: m.mesh.indices.clone(),
+            ..Default::default()
         };
         out.append(&part);
     }

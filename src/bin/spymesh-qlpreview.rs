@@ -18,6 +18,7 @@ mod preview {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, NSObjectProtocol};
     use objc2::{define_class, ClassType, MainThreadMarker, MainThreadOnly};
+    use spymesh::i18n;
     use std::cell::Cell;
 
     use objc2::{msg_send, sel, DefinedClass};
@@ -30,15 +31,9 @@ mod preview {
     use objc2_quick_look_ui::QLPreviewingController;
     use objc2_scene_kit::{
         SCNAntialiasingMode, SCNCamera, SCNGeometry, SCNGeometryElement, SCNGeometryPrimitiveType, SCNGeometrySource,
-        SCNGeometrySourceSemanticNormal, SCNGeometrySourceSemanticVertex, SCNLightingModelBlinn, SCNNode, SCNScene,
+        SCNGeometrySourceSemanticColor, SCNGeometrySourceSemanticNormal, SCNGeometrySourceSemanticVertex, SCNLightingModelBlinn, SCNNode, SCNScene,
         SCNMatrix4, SCNSceneRenderer, SCNVector3, SCNView,
     };
-
-    /// Mesmas instruções do app.
-    /// Sem duplo clique nem botão direito: na galeria do Finder o duplo clique abre o arquivo
-    /// no app padrão e o botão direito abre o menu do Finder. (No Quick Look o arraste com o
-    /// botão direito ainda move, só não é anunciado: a extensão não sabe onde está.)
-    const HINT: &str = "Arraste: girar · Roda ou pinça: zoom · Shift+arraste: mover · ⟲: reenquadrar";
 
     #[derive(Default)]
     pub struct ViewState {
@@ -159,8 +154,11 @@ mod preview {
                     view.setBackgroundColor(&NSColor::clearColor());
                     view.setAntialiasingMode(SCNAntialiasingMode::Multisampling4X);
                 }
-                // Linha de instruções, discreta, no rodapé.
-                let hint = NSTextField::labelWithString(&NSString::from_str(HINT), mtm);
+                // Linha de instruções, discreta, no rodapé. Sem duplo clique nem botão direito: na
+                // galeria do Finder o duplo clique abre o arquivo no app padrão e o botão direito
+                // abre o menu do Finder. (No Quick Look o arraste com o botão direito ainda move,
+                // só não é anunciado: a extensão não sabe onde está.)
+                let hint = NSTextField::labelWithString(&NSString::from_str(i18n::preview_hint()), mtm);
                 hint.setFont(Some(&NSFont::systemFontOfSize(11.0)));
                 hint.setTextColor(Some(&NSColor::secondaryLabelColor()));
                 hint.setAlignment(NSTextAlignment::Center);
@@ -172,13 +170,13 @@ mod preview {
                 // Botão ⟲ no canto inferior direito: volta à vista inicial.
                 if let Some(image) = NSImage::imageWithSystemSymbolName_accessibilityDescription(
                     &NSString::from_str("arrow.counterclockwise"),
-                    Some(&NSString::from_str("Reenquadrar")),
+                    Some(&NSString::from_str(i18n::reset_view())),
                 ) {
                     let button = unsafe {
                         NSButton::buttonWithImage_target_action(&image, Some(&view), Some(sel!(resetCamera:)), mtm)
                     };
                     button.setBezelStyle(NSBezelStyle::AccessoryBarAction);
-                    button.setToolTip(Some(&NSString::from_str("Reenquadrar")));
+                    button.setToolTip(Some(&NSString::from_str(i18n::reset_view())));
                     button.setFrame(CGRect::new(CGPoint::new(764.0, 4.0), CGSize::new(28.0, 22.0)));
                     button.setAutoresizingMask(
                         NSAutoresizingMaskOptions::ViewMinXMargin | NSAutoresizingMaskOptions::ViewMaxYMargin,
@@ -219,17 +217,25 @@ mod preview {
         }
     );
 
+    /// Cor do vértice em espaço linear, como o SceneKit espera. Sem cor: cinza padrão.
+    fn vertex_color(c: spymesh::mesh::Color) -> [f32; 3] {
+        let srgb = if c[3] == 0 { [0.82; 3] } else { [c[0], c[1], c[2]].map(|v| v as f32 / 255.0) };
+        srgb.map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) })
+    }
+
     /// Monta a cena: modelo centralizado (Z-up → Y-up do SceneKit) e câmera em vista 3/4.
     fn build_scene(mesh: &spymesh::mesh::Mesh) -> Retained<SCNScene> {
         let (min, max) = mesh.bounds();
         let center = (Vec3::from(min) + Vec3::from(max)) / 2.0;
         let radius = ((Vec3::from(max) - Vec3::from(min)).length() / 2.0).max(1e-6);
 
-        // Vértices intercalados: posição (3 floats) + normal (3 floats), já centralizados.
+        // Vértices intercalados: posição (3 floats), normal (3) e cor (3), já centralizados.
         let verts = spymesh::mesh::shade_vertices(mesh, 35.0);
-        let mut data: Vec<f32> = Vec::with_capacity(verts.len() * 6);
+        let mut data: Vec<f32> = Vec::with_capacity(verts.len() * 9);
         for v in &verts {
-            data.extend_from_slice(&[v[0] - center.x, v[1] - center.y, v[2] - center.z, v[3], v[4], v[5]]);
+            data.extend((Vec3::from(v.position) - center).to_array());
+            data.extend(v.normal);
+            data.extend(vertex_color(v.color));
         }
         let bytes = unsafe { std::slice::from_raw_parts(data.as_ptr().cast::<u8>(), data.len() * 4) };
         let vertex_data = NSData::with_bytes(bytes);
@@ -240,10 +246,13 @@ mod preview {
 
         unsafe {
             let positions = SCNGeometrySource::geometrySourceWithData_semantic_vectorCount_floatComponents_componentsPerVector_bytesPerComponent_dataOffset_dataStride(
-                &vertex_data, SCNGeometrySourceSemanticVertex, count, true, 3, 4, 0, 24,
+                &vertex_data, SCNGeometrySourceSemanticVertex, count, true, 3, 4, 0, 36,
             );
             let normals = SCNGeometrySource::geometrySourceWithData_semantic_vectorCount_floatComponents_componentsPerVector_bytesPerComponent_dataOffset_dataStride(
-                &vertex_data, SCNGeometrySourceSemanticNormal, count, true, 3, 4, 12, 24,
+                &vertex_data, SCNGeometrySourceSemanticNormal, count, true, 3, 4, 12, 36,
+            );
+            let colors = SCNGeometrySource::geometrySourceWithData_semantic_vectorCount_floatComponents_componentsPerVector_bytesPerComponent_dataOffset_dataStride(
+                &vertex_data, SCNGeometrySourceSemanticColor, count, true, 3, 4, 24, 36,
             );
             let element = SCNGeometryElement::geometryElementWithData_primitiveType_primitiveCount_bytesPerIndex(
                 Some(&index_data),
@@ -252,14 +261,15 @@ mod preview {
                 4,
             );
             let geometry = SCNGeometry::geometryWithSources_elements(
-                &NSArray::from_retained_slice(&[positions, normals]),
+                &NSArray::from_retained_slice(&[positions, normals, colors]),
                 Some(&NSArray::from_retained_slice(&[element])),
             );
             if let Some(material) = geometry.firstMaterial() {
                 material.setLightingModelName(SCNLightingModelBlinn);
                 material.setDoubleSided(true);
-                let gray = NSColor::colorWithWhite_alpha(0.82, 1.0);
-                material.diffuse().setContents(Some(&*Retained::cast_unchecked::<AnyObject>(gray)));
+                // A cor vem dos vértices (o SceneKit multiplica as duas).
+                let white = NSColor::whiteColor();
+                material.diffuse().setContents(Some(&*Retained::cast_unchecked::<AnyObject>(white)));
             }
 
             let scene = SCNScene::scene();
